@@ -1,9 +1,42 @@
 #include "PheromoneManager.h"
 #include "DepositFactory.h"
 #include "PheromoneSettings.h"
+#include "PheromoneStats.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "DrawDebugHelpers.h"
+#include "HAL/PlatformTime.h"
+
+DEFINE_STAT(STAT_PheromoneQuery);
+DEFINE_STAT(STAT_PheromoneDeposit);
+DEFINE_STAT(STAT_PheromoneTick);
+DEFINE_STAT(STAT_DepositCount);
+
+static TAutoConsoleVariable<int32> CVarPheromoneGrid(
+    TEXT("pheromone.grid"),
+    1,
+    TEXT("Uses the spatial hash grid for deposit queries. 0 = scan every deposit, 1 = grid."),
+    ECVF_Default);
+
+namespace
+{
+    struct FScopedMs
+    {
+        explicit FScopedMs(double& InTarget)
+            : Target(InTarget)
+            , Start(FPlatformTime::Seconds())
+        {
+        }
+
+        ~FScopedMs()
+        {
+            Target += (FPlatformTime::Seconds() - Start) * 1000.0;
+        }
+
+        double& Target;
+        double Start;
+    };
+}
 
 #if !UE_BUILD_SHIPPING
 static TAutoConsoleVariable<int32> CVarPheromoneDebug(
@@ -11,17 +44,6 @@ static TAutoConsoleVariable<int32> CVarPheromoneDebug(
     0,
     TEXT("Draws every pheromone deposit. 0 = off, 1 = on."),
     ECVF_Default);
-
-static const TCHAR* TypeLetter(EPheromoneDepositType Type)
-{
-    switch (Type)
-    {
-    case EPheromoneDepositType::FORAGE:      return TEXT("F");
-    case EPheromoneDepositType::REDIRECTION: return TEXT("R");
-    case EPheromoneDepositType::ALARM:       return TEXT("A");
-    }
-    return TEXT("?");
-}
 
 void UPheromoneManager::DrawDebug() const
 {
@@ -67,15 +89,29 @@ void UPheromoneManager::Initialize(FSubsystemCollectionBase& Collection)
     DepositFactory = NewObject<UDepositFactory>(this);
     ensure(Settings);
     ensure(DepositFactory);
+    CellSize = FMath::Max(Settings->MaxDepositRadius * 2.f, 1.f);
 }
 
 void UPheromoneManager::Tick(float DeltaTime)
 {
+    SCOPE_CYCLE_COUNTER(STAT_PheromoneTick);
+
+    LastFrameStats = CurrentFrameStats;
+    CurrentFrameStats = FPheromoneFrameStats();
+    const double TickStart = FPlatformTime::Seconds();
+
     for (FPheromoneDeposit& Entry : Deposits)
     {
         Entry.Strength -= Entry.DecayRate * DeltaTime;
     }
-    Deposits.RemoveAllSwap([](const FPheromoneDeposit& Entry) { return Entry.Strength <= 0.f; });
+    const int32 Removed = Deposits.RemoveAllSwap([](const FPheromoneDeposit& Entry) { return Entry.Strength <= 0.f; });
+    if (Removed > 0)
+    {
+        RebuildGrid();
+    }
+
+    SET_DWORD_STAT(STAT_DepositCount, Deposits.Num());
+    CurrentFrameStats.TickMs = (FPlatformTime::Seconds() - TickStart) * 1000.0;
 #if !UE_BUILD_SHIPPING
     if (CVarPheromoneDebug.GetValueOnGameThread() > 0)
     {
@@ -91,6 +127,10 @@ TStatId UPheromoneManager::GetStatId() const
 
 void UPheromoneManager::Deposit(const FVector& Position, EPheromoneDepositType Type, EPheromoneDepositOrigin Origin)
 {
+    SCOPE_CYCLE_COUNTER(STAT_PheromoneDeposit);
+    FScopedMs Timer(CurrentFrameStats.DepositMs);
+    ++CurrentFrameStats.DepositCalls;
+
     if (!ensure(DepositFactory))
     {
         return;
@@ -99,7 +139,8 @@ void UPheromoneManager::Deposit(const FVector& Position, EPheromoneDepositType T
     const FPheromoneDeposit NewDeposit = DepositFactory->Create(Position, Type, Origin);
     if (!TryMergeIntoExisting(NewDeposit))
     {
-        Deposits.Add(NewDeposit);
+        const int32 NewIndex = Deposits.Add(NewDeposit);
+        AddToGrid(NewIndex);
     }
 }
 
@@ -114,14 +155,89 @@ float UPheromoneManager::GetRadius(const FPheromoneDeposit& Entry) const
     return FMath::Lerp(Settings->MinDepositRadius, Settings->MaxDepositRadius, Alpha);
 }
 
+bool UPheromoneManager::IsGridEnabled()
+{
+    return CVarPheromoneGrid.GetValueOnGameThread() != 0;
+}
+
+FIntPoint UPheromoneManager::CellOf(const FVector& Position) const
+{
+    return FIntPoint(FMath::FloorToInt(Position.X / CellSize), FMath::FloorToInt(Position.Y / CellSize));
+}
+
+void UPheromoneManager::RebuildGrid()
+{
+    Grid.Reset();
+    for (int32 Index = 0; Index < Deposits.Num(); ++Index)
+    {
+        Grid.FindOrAdd(CellOf(Deposits[Index].Position)).Add(Index);
+    }
+}
+
+void UPheromoneManager::AddToGrid(int32 Index)
+{
+    Grid.FindOrAdd(CellOf(Deposits[Index].Position)).Add(Index);
+}
+
+void UPheromoneManager::MoveInGrid(int32 Index, const FVector& OldPosition)
+{
+    const FIntPoint OldCell = CellOf(OldPosition);
+    const FIntPoint NewCell = CellOf(Deposits[Index].Position);
+    if (OldCell == NewCell)
+    {
+        return;
+    }
+
+    if (TArray<int32>* Old = Grid.Find(OldCell))
+    {
+        Old->RemoveSingleSwap(Index);
+    }
+    Grid.FindOrAdd(NewCell).Add(Index);
+}
+
+void UPheromoneManager::ForEachCandidateIndex(const FVector& Position, float Reach,
+                                              TFunctionRef<void(int32)> Visitor) const
+{
+    if (!IsGridEnabled())
+    {
+        for (int32 Index = 0; Index < Deposits.Num(); ++Index)
+        {
+            Visitor(Index);
+        }
+        return;
+    }
+
+    const FIntPoint Min = CellOf(Position - FVector(Reach, Reach, 0.0));
+    const FIntPoint Max = CellOf(Position + FVector(Reach, Reach, 0.0));
+
+    for (int32 X = Min.X; X <= Max.X; ++X)
+    {
+        for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
+        {
+            if (const TArray<int32>* Cell = Grid.Find(FIntPoint(X, Y)))
+            {
+                for (const int32 Index : *Cell)
+                {
+                    Visitor(Index);
+                }
+            }
+        }
+    }
+}
+
 void UPheromoneManager::ForEachNearby(const FVector& Position, float Radius, EPheromoneDepositType Type,
                                       TFunctionRef<void(const FPheromoneDeposit&)> Visitor) const
 {
-    for (const FPheromoneDeposit& Entry : Deposits)
+    SCOPE_CYCLE_COUNTER(STAT_PheromoneQuery);
+    FScopedMs Timer(CurrentFrameStats.QueryMs);
+    ++CurrentFrameStats.QueryCalls;
+
+    ForEachCandidateIndex(Position, Radius + Settings->MaxDepositRadius, [&](int32 Index)
     {
+        const FPheromoneDeposit& Entry = Deposits[Index];
         if (Entry.Type != Type)
         {
-            continue;
+            return;
         }
 
         const float Reach = Radius + GetRadius(Entry);
@@ -129,7 +245,7 @@ void UPheromoneManager::ForEachNearby(const FVector& Position, float Radius, EPh
         {
             Visitor(Entry);
         }
-    }
+    });
 }
 
 bool UPheromoneManager::IsValidRedirectionAnchor(const FVector& Position) const
@@ -216,46 +332,48 @@ bool UPheromoneManager::TryMergeIntoExisting(const FPheromoneDeposit& NewDeposit
 {
     const float NewRadius = GetRadius(NewDeposit);
 
-    FPheromoneDeposit* ClosestDeposit = nullptr;
+    int32 ClosestIndex = INDEX_NONE;
     double ClosestDistanceSquared = 0.0;
 
-    for (FPheromoneDeposit& Entry : Deposits)
+    ForEachCandidateIndex(NewDeposit.Position, Settings->MaxDepositRadius, [&](int32 Index)
     {
+        const FPheromoneDeposit& Entry = Deposits[Index];
         if (Entry.Type != NewDeposit.Type)
         {
-            continue;
+            return;
         }
 
         const double DistanceSquared = FVector::DistSquared(Entry.Position, NewDeposit.Position);
-
         const float Range = FMath::Max(GetRadius(Entry), NewRadius);
 
-        if (DistanceSquared <= FMath::Square(Range))
+        if (DistanceSquared <= FMath::Square(Range)
+            && (ClosestIndex == INDEX_NONE || DistanceSquared < ClosestDistanceSquared))
         {
-            if (!ClosestDeposit || DistanceSquared < ClosestDistanceSquared)
-            {
-                ClosestDeposit = &Entry;
-                ClosestDistanceSquared = DistanceSquared;
-            }
+            ClosestIndex = Index;
+            ClosestDistanceSquared = DistanceSquared;
         }
-    }
+    });
 
-    if (!ClosestDeposit)
+    if (ClosestIndex == INDEX_NONE)
     {
         return false;
     }
 
-    const float TotalStrength = ClosestDeposit->Strength + NewDeposit.Strength;
-    const float DriftWeight = TotalStrength > KINDA_SMALL_NUMBER ? NewDeposit.Strength / TotalStrength : 0.5f;
-    ClosestDeposit->Position += (NewDeposit.Position - ClosestDeposit->Position) * DriftWeight;
+    FPheromoneDeposit& Closest = Deposits[ClosestIndex];
+    const FVector OldPosition = Closest.Position;
 
-    ClosestDeposit->Strength = FMath::Min(ClosestDeposit->Strength + NewDeposit.Strength, ClosestDeposit->MaxStrength);
+    const float TotalStrength = Closest.Strength + NewDeposit.Strength;
+    const float DriftWeight = TotalStrength > KINDA_SMALL_NUMBER ? NewDeposit.Strength / TotalStrength : 0.5f;
+    Closest.Position += (NewDeposit.Position - Closest.Position) * DriftWeight;
+
+    Closest.Strength = FMath::Min(Closest.Strength + NewDeposit.Strength, Closest.MaxStrength);
 
     if (NewDeposit.Origin == EPheromoneDepositOrigin::ANT)
     {
-        ClosestDeposit->Origin = EPheromoneDepositOrigin::ANT;
+        Closest.Origin = EPheromoneDepositOrigin::ANT;
     }
 
+    MoveInGrid(ClosestIndex, OldPosition);
     return true;
 }
 
@@ -271,6 +389,7 @@ void UPheromoneManager::ForEach(TFunctionRef<void(const FPheromoneDeposit&)> Vis
 void UPheromoneManager::Clear()
 {
     Deposits.Reset();
+    Grid.Reset();
 }
 #endif
 
