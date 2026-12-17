@@ -107,18 +107,29 @@ void UColonyBootstrap::SpawnAnts(int32 Count)
     }
 }
 
-int32 UColonyBootstrap::CountAnts() const
+void UColonyBootstrap::SpawnSavedAnts(const UColonySave& Save)
 {
     UWorld* World = GetWorld();
-    int32 Count = 0;
-    if (World)
+    if (!World)
     {
-        for (TActorIterator<AAntAgent> It(World); It; ++It)
+        return;
+    }
+
+    const int32 Count = FMath::Min(
+        FMath::Min(Save.AntLocations.Num(), Save.AntHeadings.Num()),
+        FMath::Min(Save.AntStates.Num(), Save.AntCarried.Num()));
+
+    FActorSpawnParameters SpawnParams;
+    SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        AAntAgent* Ant = World->SpawnActor<AAntAgent>(AAntAgent::StaticClass(), Save.AntLocations[Index], FRotator::ZeroRotator, SpawnParams);
+        if (Ant)
         {
-            ++Count;
+            Ant->Restore(static_cast<EAntState>(Save.AntStates[Index]), Save.AntCarried[Index], Save.AntHeadings[Index]);
         }
     }
-    return Count;
 }
 
 void UColonyBootstrap::Shutdown()
@@ -181,13 +192,35 @@ void UColonyBootstrap::LoadGame(const UColonySave& Save)
 
     TopUpTimer = Params.RespawnSeconds;
     AutosaveTimer = AutosaveSeconds;
-    SpawnAnts(Save.AntsAlive);
+    if (Save.AntLocations.Num() > 0)
+    {
+        SpawnSavedAnts(Save);
+    }
+    else
+    {
+        SpawnAnts(Save.AntsAlive);
+    }
 }
 
 void UColonyBootstrap::WriteSave(UColonySave& OutSave) const
 {
     OutSave.Params = Params;
-    OutSave.AntsAlive = CountAnts();
+    OutSave.AntsAlive = 0;
+    OutSave.AntLocations.Reset();
+    OutSave.AntHeadings.Reset();
+    OutSave.AntStates.Reset();
+    OutSave.AntCarried.Reset();
+    if (UWorld* World = GetWorld())
+    {
+        for (TActorIterator<AAntAgent> It(World); It; ++It)
+        {
+            OutSave.AntLocations.Add(It->GetActorLocation());
+            OutSave.AntHeadings.Add(It->GetHeading());
+            OutSave.AntStates.Add(static_cast<uint8>(It->GetState()));
+            OutSave.AntCarried.Add(It->GetCarried());
+            ++OutSave.AntsAlive;
+        }
+    }
 
     OutSave.FoodLocations.Reset();
     OutSave.FoodAmounts.Reset();

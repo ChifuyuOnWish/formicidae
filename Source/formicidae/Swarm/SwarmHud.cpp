@@ -3,6 +3,7 @@
 #include "Ant/AntHome.h"
 #include "Ant/FoodSource.h"
 #include "Pheromone/PheromoneManager.h"
+#include "Colony/ColonyViewSwitcher.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -99,6 +100,11 @@ void USwarmHud::Tick(float DeltaTime)
     {
         RefreshTimer = 0.f;
         Refresh();
+    }
+
+    if (UColonyViewSwitcher::IsShown(GetWorld()))
+    {
+        return;
     }
 
     for (int32 Index = 0; Index < Lines.Num(); ++Index)

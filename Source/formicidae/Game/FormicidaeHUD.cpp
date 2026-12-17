@@ -150,6 +150,12 @@ void AFormicidaeHUD::Execute(const FButton& Button)
             Colony->BuildRoom(EColonyRoomType::Nursery);
         }
         break;
+    case EAction::ToggleEggs:
+        if (UColonyManager* Colony = World ? World->GetSubsystem<UColonyManager>() : nullptr)
+        {
+            Colony->SetEggLaying(!Colony->IsEggLaying());
+        }
+        break;
     case EAction::ToMenu:
         if (Session)
         {
@@ -537,7 +543,14 @@ void AFormicidaeHUD::DrawColonyView()
         DrawLabelCentered(TEXT("New nursery"), Cx, Cy + 26.f, Rgb(255, 245, 225), 1.3f);
         DrawLabelCentered(FString::Printf(TEXT("Cost: %d food"), Colony->GetRoomCost(EColonyRoomType::Nursery)),
             Cx, Cy + 52.f, Rgb(240, 200, 120), 1.2f);
+        if (Colony->IsEggLaying() && !Colony->CanBuildRoom(EColonyRoomType::Nursery))
+        {
+            DrawLabelCentered(TEXT("Turn egg laying off to save up"), Cx, Cy + 78.f, Rgb(200, 180, 150), 1.0f);
+        }
     }
+
+    DrawButton(Colony->IsEggLaying() ? TEXT("Egg laying: ON") : TEXT("Egg laying: OFF"),
+        16.f, TopBarHeight + 10.f, 220.f, 38.f, EAction::ToggleEggs, true, 0, 0, 1.2f);
 
     // Adults wandering the main tunnel.
     const int32 Adults = FMath::Min(Colony->GetAntsAlive(), MaxAdultsShown);

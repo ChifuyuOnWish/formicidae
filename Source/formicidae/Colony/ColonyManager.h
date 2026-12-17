@@ -32,6 +32,10 @@ public:
     bool BuildRoom(EColonyRoomType Type);
     int32 GetMaxBrood() const;
 
+    // Lets the player stop spending food on eggs, e.g. to save up for a new room.
+    void SetEggLaying(bool bEnabled) { bEggLaying = bEnabled; }
+    bool IsEggLaying() const { return bEggLaying; }
+
     int32 GetFood() const { return Food; }
     int32 GetAntsAlive() const { return AntsAlive; }
     int32 GetAntsBorn() const { return AntsBorn; }
@@ -50,4 +54,5 @@ private:
     TArray<float> BroodRemaining;
     TArray<EColonyRoomType> Rooms;
     float CountTimer = 0.f;
+    bool bEggLaying = true;
 };

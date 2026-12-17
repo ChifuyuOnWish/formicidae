@@ -44,6 +44,15 @@ void AAntAgent::SetHeading(const FVector& NewHeading)
     DesiredHeading = Heading;
 }
 
+void AAntAgent::Restore(EAntState InState, int32 InCarried, const FVector& InHeading)
+{
+    State = InState;
+    Carried = FMath::Max(InCarried, 0);
+    SetHeading(InHeading);
+    DistanceSinceDeposit = 0.f;
+    DecisionTimer = 0.f;
+}
+
 void AAntAgent::FindHome()
 {
     Home = nullptr;

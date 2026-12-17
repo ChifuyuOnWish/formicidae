@@ -3,6 +3,7 @@
 #include "Components/SceneComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Colony/ColonyManager.h"
+#include "Colony/ColonyViewSwitcher.h"
 
 AAntHome::AAntHome()
 {
@@ -62,9 +63,12 @@ void AAntHome::Tick(float DeltaTime)
     {
         const FVector Center = GetActorLocation() + FVector(0.0, 0.0, 8.0);
         DrawDebugSphere(World, Center, ReceiveRadius, 16, FColor::Green, false, -1.f, 0, 2.f);
-        DrawDebugString(World, Center + FVector(0.0, 0.0, 60.0),
-            FString::Printf(TEXT("Stored: %d  Ants left: %d"), Stored, AntReserve),
-            nullptr, FColor::White, 0.f);
+        if (!UColonyViewSwitcher::IsShown(World))
+        {
+            DrawDebugString(World, Center + FVector(0.0, 0.0, 60.0),
+                FString::Printf(TEXT("Stored: %d  Ants left: %d"), Stored, AntReserve),
+                nullptr, FColor::White, 0.f);
+        }
     }
 #endif
 }

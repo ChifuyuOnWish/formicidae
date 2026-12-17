@@ -46,6 +46,7 @@ void UColonyManager::Reset()
     AntsBorn = 0;
     BroodRemaining.Reset();
     Rooms = { EColonyRoomType::Nursery };
+    bEggLaying = true;
 }
 
 void UColonyManager::RestoreState(int32 InFood, int32 InAntsBorn, const TArray<float>& InBrood, const TArray<uint8>& InRooms)
@@ -170,7 +171,7 @@ void UColonyManager::Tick(float DeltaTime)
         SpawnAnt();
     }
 
-    if (CVarColonyNursery.GetValueOnGameThread() == 0 || Settings->FoodPerAnt <= 0)
+    if (CVarColonyNursery.GetValueOnGameThread() == 0 || !bEggLaying || Settings->FoodPerAnt <= 0)
     {
         return;
     }

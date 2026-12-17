@@ -30,6 +30,18 @@ public:
     TArray<uint8> Rooms;
 
     UPROPERTY()
+    TArray<FVector> AntLocations;
+
+    UPROPERTY()
+    TArray<FVector> AntHeadings;
+
+    UPROPERTY()
+    TArray<uint8> AntStates;
+
+    UPROPERTY()
+    TArray<int32> AntCarried;
+
+    UPROPERTY()
     TArray<FVector> FoodLocations;
 
     UPROPERTY()

@@ -34,6 +34,7 @@ private:
         EnterColony,
         ExitColony,
         BuildNursery,
+        ToggleEggs,
         ToMenu
     };
 

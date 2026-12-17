@@ -32,7 +32,7 @@ private:
     void TopUpFood();
     bool SpawnHome();
     void SpawnAnts(int32 Count);
-    int32 CountAnts() const;
+    void SpawnSavedAnts(const UColonySave& Save);
 
     TWeakObjectPtr<AAntHome> BootstrapHome;
     TArray<TWeakObjectPtr<AFoodSource>> Managed;

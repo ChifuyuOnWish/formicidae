@@ -30,6 +30,8 @@ public:
     EAntState GetState() const { return State; }
     int32 GetCarried() const { return Carried; }
     int32 GetTripCount() const { return TripCount; }
+    FVector GetHeading() const { return Heading; }
+    void Restore(EAntState InState, int32 InCarried, const FVector& InHeading);
 
     UPROPERTY(EditAnywhere, Category = "Ant|Movement")
     float MoveSpeed = 150.f;
