@@ -115,7 +115,7 @@ void UColonyManager::Tick(float DeltaTime)
         return;
     }
 
-    while (Food > Settings->SpawnThresholdFood
+    while (Food >= Settings->FoodPerAnt
         && BroodRemaining.Num() < Settings->MaxBrood
         && AntsAlive + BroodRemaining.Num() < Settings->MaxAnts)
     {

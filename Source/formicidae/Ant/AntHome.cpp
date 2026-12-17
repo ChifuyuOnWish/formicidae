@@ -2,6 +2,7 @@
 #include "AntAgent.h"
 #include "Components/SceneComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Colony/ColonyManager.h"
 
 AAntHome::AAntHome()
 {
@@ -12,7 +13,15 @@ AAntHome::AAntHome()
 
 void AAntHome::Store(int32 Amount)
 {
-    Stored += FMath::Max(Amount, 0);
+    const int32 Gained = FMath::Max(Amount, 0);
+    Stored += Gained;
+    if (UWorld* World = GetWorld())
+    {
+        if (UColonyManager* Colony = World->GetSubsystem<UColonyManager>())
+        {
+            Colony->AddFood(Gained);
+        }
+    }
 }
 
 void AAntHome::SpawnAnt()

@@ -13,9 +13,6 @@ public:
     UColonySettings();
 
     UPROPERTY(config, EditAnywhere, Category = "Nursery")
-    int32 SpawnThresholdFood = 250;
-
-    UPROPERTY(config, EditAnywhere, Category = "Nursery")
     int32 FoodPerAnt = 50;
 
     UPROPERTY(config, EditAnywhere, Category = "Nursery")

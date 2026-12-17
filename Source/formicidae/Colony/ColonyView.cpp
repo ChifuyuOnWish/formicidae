@@ -75,7 +75,7 @@ void AColonyView::Tick(float DeltaTime)
     DrawBox(FVector(FoodStoreX, 0.0, ChamberZ), FVector(ChamberWidth, 10.0, ChamberHeight), FColor(190, 160, 100));
 
     const float PileFill = FMath::Clamp(
-        static_cast<float>(Colony->GetFood()) / FMath::Max(2.f * Settings->SpawnThresholdFood, 1.f), 0.f, 1.f);
+        static_cast<float>(Colony->GetFood()) / FMath::Max(2.f * Settings->FoodPerAnt, 1.f), 0.f, 1.f);
     const float PileHeight = FMath::Max(PileMaxHeight * PileFill, 1.f);
     DrawBox(FVector(FoodStoreX, -20.0, FloorZ + PileHeight * 0.5f), FVector(900.0, 10.0, PileHeight), FColor(240, 200, 60));
     DrawBox(FVector(FoodStoreX, -30.0, FloorZ + PileMaxHeight * 0.5f), FVector(950.0, 10.0, 8.0), FColor(220, 50, 50));
@@ -105,6 +105,6 @@ void AColonyView::Tick(float DeltaTime)
     DrawLabel(FVector(NurseryX, -40.0, -80.0),
         FString::Printf(TEXT("Nursery: eggs %d / %d"), Brood.Num(), Settings->MaxBrood), FColor::Black);
     DrawLabel(FVector(FoodStoreX, -40.0, -80.0),
-        FString::Printf(TEXT("Food: %d  (ant at %d)"), Colony->GetFood(), Settings->SpawnThresholdFood), FColor::Black);
+        FString::Printf(TEXT("Food: %d  (ant at %d)"), Colony->GetFood(), Settings->FoodPerAnt), FColor::Black);
 #endif
 }
