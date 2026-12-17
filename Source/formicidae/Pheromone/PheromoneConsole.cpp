@@ -247,6 +247,44 @@ static TArray<FPheromoneDeposit> Snapshot(const UPheromoneManager& Manager)
     return Out;
 }
 
+static int32 BruteForceCount(const TArray<FPheromoneDeposit>& All, const UPheromoneSettings& Settings,
+                             const FVector& Point, float Radius, EPheromoneDepositType Type)
+{
+    int32 Count = 0;
+    for (const FPheromoneDeposit& Entry : All)
+    {
+        if (Entry.Type != Type)
+        {
+            continue;
+        }
+        const float Alpha = Entry.MaxStrength > 0.f ? FMath::Clamp(Entry.Strength / Entry.MaxStrength, 0.f, 1.f) : 0.f;
+        const float Reach = Radius + FMath::Lerp(Settings.MinDepositRadius, Settings.MaxDepositRadius, Alpha);
+        if (FVector::DistSquared(Entry.Position, Point) <= FMath::Square(Reach))
+        {
+            ++Count;
+        }
+    }
+    return Count;
+}
+
+static bool GridMatchesBruteForce(const UPheromoneManager& Manager, const UPheromoneSettings& Settings,
+                                  FRandomStream& Stream)
+{
+    const TArray<FPheromoneDeposit> All = Snapshot(Manager);
+    for (int32 i = 0; i < 100; ++i)
+    {
+        const FVector Point(Stream.FRandRange(-1200.f, 1200.f), Stream.FRandRange(-1200.f, 1200.f), 0.f);
+        int32 Found = 0;
+        Manager.ForEachNearby(Point, 60.f, EPheromoneDepositType::FORAGE,
+            [&Found](const FPheromoneDeposit&) { ++Found; });
+        if (Found != BruteForceCount(All, Settings, Point, 60.f, EPheromoneDepositType::FORAGE))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 static void RunTests(const TArray<FString>&, UWorld* World)
 {
     UPheromoneManager* Manager = GetManager(World);
@@ -370,6 +408,19 @@ static void RunTests(const TArray<FString>&, UWorld* World)
     const TArray<FVector> BadPath = { FVector(0.0, 0.0, 0.0), FVector(Far, 500.0, 0.0) };
     Expect(C, TEXT("10 redirection: refused"), !Manager->TryPlaceRedirection(BadPath));
     Expect(C, TEXT("10 redirection: nothing created"), Manager->Count() == CountAfterGood);
+
+    Manager->Clear();
+    FRandomStream GridStream(7);
+    for (int32 i = 0; i < 600; ++i)
+    {
+        const FVector Point(GridStream.FRandRange(-1000.f, 1000.f), GridStream.FRandRange(-1000.f, 1000.f), 0.f);
+        Manager->Deposit(Point, EPheromoneDepositType::FORAGE, EPheromoneDepositOrigin::ANT);
+    }
+    Expect(C, TEXT("11 grid: queries match brute force after merges"),
+        GridMatchesBruteForce(*Manager, *Settings, GridStream));
+    Manager->Tick(60.f);
+    Expect(C, TEXT("11 grid: queries match brute force after decay and removal"),
+        GridMatchesBruteForce(*Manager, *Settings, GridStream));
 
     Manager->Clear();
     UE_LOG(LogPheromoneDebug, Log, TEXT("Pheromone tests: %d passed, %d failed"), C.Passed, C.Failed);

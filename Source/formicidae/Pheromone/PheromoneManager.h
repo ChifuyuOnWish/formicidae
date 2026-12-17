@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "PheromoneDeposit.h"
 #include "DepositFactory.h"
+#include "PheromoneStats.h"
 #include "PheromoneManager.generated.h"
 
 class UPheromoneSettings;
@@ -27,6 +28,9 @@ public:
     void ForEach(TFunctionRef<void(const FPheromoneDeposit&)> Visitor) const;
     int32 Count() const;
 
+    const FPheromoneFrameStats& GetFrameStats() const { return LastFrameStats; }
+    static bool IsGridEnabled();
+
 #if !UE_BUILD_SHIPPING
     void Clear();
 #endif
@@ -38,6 +42,17 @@ private:
     const UPheromoneSettings* Settings = nullptr;
     bool TryMergeIntoExisting(const FPheromoneDeposit& NewDeposit);
     float GetRadius(const FPheromoneDeposit& Entry) const;
+
+    TMap<FIntPoint, TArray<int32>> Grid;
+    float CellSize = 100.f;
+    FIntPoint CellOf(const FVector& Position) const;
+    void RebuildGrid();
+    void AddToGrid(int32 Index);
+    void MoveInGrid(int32 Index, const FVector& OldPosition);
+    void ForEachCandidateIndex(const FVector& Position, float Reach, TFunctionRef<void(int32)> Visitor) const;
+
+    mutable FPheromoneFrameStats CurrentFrameStats;
+    FPheromoneFrameStats LastFrameStats;
 
 #if !UE_BUILD_SHIPPING
     void DrawDebug() const;
