@@ -27,6 +27,10 @@ public:
 
     void SetHeading(const FVector& NewHeading);
 
+    EAntState GetState() const { return State; }
+    int32 GetCarried() const { return Carried; }
+    int32 GetTripCount() const { return TripCount; }
+
     UPROPERTY(EditAnywhere, Category = "Ant|Movement")
     float MoveSpeed = 150.f;
 
