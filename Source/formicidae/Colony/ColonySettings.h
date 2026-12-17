@@ -18,8 +18,15 @@ public:
     UPROPERTY(config, EditAnywhere, Category = "Nursery")
     float BroodSeconds = 5.f;
 
+    // Brood capacity of ONE nursery. Total capacity = MaxBrood * number of nurseries.
     UPROPERTY(config, EditAnywhere, Category = "Nursery")
     int32 MaxBrood = 5;
+
+    UPROPERTY(config, EditAnywhere, Category = "Rooms")
+    int32 NurseryCost = 100;
+
+    UPROPERTY(config, EditAnywhere, Category = "Rooms")
+    int32 MaxNurseries = 4;
 
     UPROPERTY(config, EditAnywhere, Category = "Nursery")
     int32 MaxAnts = 200;

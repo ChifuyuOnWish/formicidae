@@ -16,6 +16,7 @@ public:
     int32 TryTake(int32 Requested);
 
     int32 GetAmount() const { return Amount; }
+    void SetAmount(int32 NewAmount) { Amount = FMath::Clamp(NewAmount, 0, MaxAmount); }
 
     UPROPERTY(EditAnywhere, Category = "Food")
     float PickupRadius = 40.f;
