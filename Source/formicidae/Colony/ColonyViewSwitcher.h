@@ -4,30 +4,23 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "ColonyViewSwitcher.generated.h"
 
-class ACameraActor;
-class AColonyView;
-
+// Which view the player is looking at. The colony view is a 2D screen overlay drawn by the HUD,
+// so switching views never moves a camera and the simulation keeps running either way.
 UCLASS()
-class FORMICIDAE_API UColonyViewSwitcher : public UTickableWorldSubsystem
+class FORMICIDAE_API UColonyViewSwitcher : public UWorldSubsystem
 {
     GENERATED_BODY()
 
 public:
     virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
-    virtual void OnWorldBeginPlay(UWorld& InWorld) override;
-    virtual void Tick(float DeltaTime) override;
-    virtual TStatId GetStatId() const override;
 
-    void ToggleView();
+    // True when the colony screen is covering the world. Debug text drawn in world space shows through it.
+    static bool IsShown(const UWorld* World);
+
+    void ToggleView() { bColonyActive = !bColonyActive; }
+    void SetColonyActive(bool bActive) { bColonyActive = bActive; }
     bool IsColonyViewActive() const { return bColonyActive; }
 
 private:
-    UPROPERTY()
-    TObjectPtr<AColonyView> View;
-
-    UPROPERTY()
-    TObjectPtr<ACameraActor> ColonyCamera;
-
     bool bColonyActive = false;
-    bool bSwitchWasDown = false;
 };

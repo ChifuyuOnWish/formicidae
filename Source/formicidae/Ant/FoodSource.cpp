@@ -1,6 +1,7 @@
 #include "FoodSource.h"
 #include "Components/SceneComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Colony/ColonyViewSwitcher.h"
 
 AFoodSource::AFoodSource()
 {
@@ -46,8 +47,11 @@ void AFoodSource::Tick(float DeltaTime)
     {
         const FVector Center = GetActorLocation() + FVector(0.0, 0.0, 8.0);
         DrawDebugSphere(World, Center, PickupRadius, 16, FColor::Red, false, -1.f, 0, 2.f);
-        DrawDebugString(World, Center + FVector(0.0, 0.0, 60.0),
-            FString::Printf(TEXT("%d / %d"), Amount, MaxAmount), nullptr, FColor::White, 0.f);
+        if (!UColonyViewSwitcher::IsShown(World))
+        {
+            DrawDebugString(World, Center + FVector(0.0, 0.0, 60.0),
+                FString::Printf(TEXT("%d / %d"), Amount, MaxAmount), nullptr, FColor::White, 0.f);
+        }
     }
 #endif
 }

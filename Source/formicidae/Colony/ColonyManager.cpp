@@ -27,6 +27,7 @@ void UColonyManager::Initialize(FSubsystemCollectionBase& Collection)
     Super::Initialize(Collection);
     Settings = GetDefault<UColonySettings>();
     ensure(Settings);
+    Rooms = { EColonyRoomType::Nursery };
 }
 
 TStatId UColonyManager::GetStatId() const
@@ -44,6 +45,66 @@ void UColonyManager::Reset()
     Food = 0;
     AntsBorn = 0;
     BroodRemaining.Reset();
+    Rooms = { EColonyRoomType::Nursery };
+    bEggLaying = true;
+}
+
+void UColonyManager::RestoreState(int32 InFood, int32 InAntsBorn, const TArray<float>& InBrood, const TArray<uint8>& InRooms)
+{
+    Food = FMath::Max(InFood, 0);
+    AntsBorn = FMath::Max(InAntsBorn, 0);
+    BroodRemaining = InBrood;
+
+    Rooms.Reset();
+    for (const uint8 Room : InRooms)
+    {
+        Rooms.Add(static_cast<EColonyRoomType>(Room));
+    }
+    if (CountRooms(EColonyRoomType::Nursery) == 0)
+    {
+        Rooms.Add(EColonyRoomType::Nursery);
+    }
+}
+
+int32 UColonyManager::CountRooms(EColonyRoomType Type) const
+{
+    int32 Count = 0;
+    for (const EColonyRoomType Room : Rooms)
+    {
+        if (Room == Type)
+        {
+            ++Count;
+        }
+    }
+    return Count;
+}
+
+int32 UColonyManager::GetRoomCost(EColonyRoomType Type) const
+{
+    return Settings ? Settings->NurseryCost : 0;
+}
+
+bool UColonyManager::CanBuildRoom(EColonyRoomType Type) const
+{
+    return Settings
+        && CountRooms(Type) < Settings->MaxNurseries
+        && Food >= GetRoomCost(Type);
+}
+
+bool UColonyManager::BuildRoom(EColonyRoomType Type)
+{
+    if (!CanBuildRoom(Type))
+    {
+        return false;
+    }
+    Food -= GetRoomCost(Type);
+    Rooms.Add(Type);
+    return true;
+}
+
+int32 UColonyManager::GetMaxBrood() const
+{
+    return Settings ? Settings->MaxBrood * CountRooms(EColonyRoomType::Nursery) : 0;
 }
 
 void UColonyManager::RefreshAntCount()
@@ -110,13 +171,13 @@ void UColonyManager::Tick(float DeltaTime)
         SpawnAnt();
     }
 
-    if (CVarColonyNursery.GetValueOnGameThread() == 0 || Settings->FoodPerAnt <= 0)
+    if (CVarColonyNursery.GetValueOnGameThread() == 0 || !bEggLaying || Settings->FoodPerAnt <= 0)
     {
         return;
     }
 
     while (Food >= Settings->FoodPerAnt
-        && BroodRemaining.Num() < Settings->MaxBrood
+        && BroodRemaining.Num() < GetMaxBrood()
         && AntsAlive + BroodRemaining.Num() < Settings->MaxAnts)
     {
         Food -= Settings->FoodPerAnt;
